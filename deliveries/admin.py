@@ -15,6 +15,7 @@ class DeliveryRequestAdmin(admin.ModelAdmin):
         "created_at",
     )
     list_filter = ("status", "created_at")
+    list_select_related = ("customer", "courier")
     search_fields = (
         "item_description",
         "pickup_location",
