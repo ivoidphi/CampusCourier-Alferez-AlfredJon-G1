@@ -1,22 +1,25 @@
 # CampusCourier
 
-CampusCourier is a peer-to-peer campus delivery web application built with Django and PostgreSQL. It enables verified students to request item pickups and deliveries across campus buildings while fellow student couriers accept and fulfill those requests.
+CampusCourier is a peer-to-peer campus delivery web application built with Django and PostgreSQL (with a local SQLite fallback for development). It enables verified students to request item pickups and deliveries across campus buildings while fellow student couriers accept and fulfill those requests.
 
 ## Core Features
 
 ### Role-Based Access & Dashboards
-- **Student Customer (`/dashboard/customer/`):** Displays real-time **Active Requests** and **Completed Deliveries** counts, the latest five delivery requests, and quick actions to create or manage requests.
-- **Student Courier (`/dashboard/courier/`):** Displays **Open Campus Jobs**, **Active Deliveries**, and **Completed Deliveries** counts alongside active claimed deliveries with one-click status updates.
+- **Student Customer (`/dashboard/customer/`):** Auto-refreshes every 30 seconds and displays **Active Requests** and **Completed Deliveries** counts, the latest five delivery requests, and quick actions to create or manage requests.
+- **Student Courier (`/dashboard/courier/`):** Displays **Accepted**, **In Transit**, and **Delivered** counts for the logged-in courier.
 - **Admin (`/dashboard/admin/` & `/django-admin/`):** Verifies registered student accounts and manages users and delivery records.
 
 ### Delivery Request & Fulfillment Workflow
-- **Customers** can create delivery requests (item description, pickup location, drop-off location, delivery fee, and optional notes), view request details, and edit or delete requests while their status is **Pending**.
+- **Customers** can create delivery requests (item description, pickup location, drop-off location, delivery fee, and optional notes), view request details, edit or delete requests while their status is **Pending**, and cancel requests while their status is **Pending** or **Accepted**.
 - **Couriers** can browse open **Pending** requests from other users (`/deliveries/available/`), claim jobs, and progress deliveries through **Accepted → In Transit → Delivered**.
 - **Server-Side Validation:** Enforces positive delivery fees, distinct pickup and drop-off locations, role-based permissions, and valid state transitions.
 
 ### Key Routes
 - `/` — Role-based dashboard redirect
-- `/accounts/register/` & `/accounts/login/` — Student registration and authentication
+- `/register/` & `/login/` — Student registration and authentication
+- `/logout/` — End the current session
+- `/dashboard/customer/`, `/dashboard/courier/`, `/dashboard/admin/` — Role dashboards
+- `/profile/` — Student profile
 - `/deliveries/` — User delivery requests and claimed deliveries
 - `/deliveries/create/` — Post a new delivery request (Customers)
 - `/deliveries/available/` — Browse open campus delivery jobs (Couriers)
@@ -24,7 +27,7 @@ CampusCourier is a peer-to-peer campus delivery web application built with Djang
 
 ## Tech Stack
 - **Backend:** Python 3.10+, Django
-- **Database:** PostgreSQL (Supabase with SSL required)
+- **Database:** PostgreSQL (Supabase with SSL required), with a local SQLite fallback when database settings are omitted
 - **Frontend:** Django Templates, HTML5, CSS3
 
 ## Local Setup (Windows PowerShell)
@@ -43,7 +46,7 @@ CampusCourier is a peer-to-peer campus delivery web application built with Djang
    ```
 
 3. **Configure environment variables:**
-   Copy `.env.example` to `.env` and fill in your `SECRET_KEY` and PostgreSQL credentials (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`). Keep `.env` private and never commit it to Git.
+   Copy `.env.example` to `.env` and set your `SECRET_KEY`. Leave the database values blank to use the local SQLite fallback, or fill in the PostgreSQL credentials (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`). Keep `.env` private and never commit it to Git.
 
 4. **Apply database migrations and create an admin user:**
    ```powershell
@@ -67,8 +70,8 @@ CampusCourier is a peer-to-peer campus delivery web application built with Djang
 
 ## Running Tests
 
-Run the automated test suite using the project's isolated test database configuration:
+Run the automated test suite with no extra settings flag:
 
 ```powershell
-python manage.py test --settings=campuscourier.test_settings
+python manage.py test
 ```
