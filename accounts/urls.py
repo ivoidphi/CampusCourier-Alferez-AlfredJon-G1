@@ -1,5 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
+from django.views.decorators.http import require_POST
 
 from . import views
 
@@ -15,7 +16,11 @@ urlpatterns = [
         ),
         name="login",
     ),
-    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path(
+        "logout/",
+        require_POST(auth_views.LogoutView.as_view()),
+        name="logout",
+    ),
     path("dashboard/", views.dashboard_redirect_view, name="dashboard_redirect"),
     path(
         "dashboard/customer/",
