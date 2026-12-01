@@ -398,6 +398,283 @@ class DeliveryRequestTests(TestCase):
         self.assertEqual(delivery.status, DeliveryRequest.Status.PENDING)
         self.assertEqual(delivery.item_description, "Coffee")
 
+    def test_invalid_create_requests_are_rejected(self):
+        self.client.force_login(self.customer)
+        url = reverse("deliveries:create_delivery")
+        valid_data = {
+            "item_description": "Coffee",
+            "pickup_location": "Main Canteen",
+            "dropoff_location": "Library",
+            "delivery_fee": "25.00",
+            "notes": "",
+        }
+        invalid_cases = (
+            ("zero_fee", {"delivery_fee": "0"}, "delivery_fee"),
+            ("negative_fee", {"delivery_fee": "-1"}, "delivery_fee"),
+            (
+                "fee_above_maximum",
+                {"delivery_fee": "5000.01"},
+                "delivery_fee",
+            ),
+            (
+                "same_locations",
+                {"dropoff_location": " main canteen "},
+                "__all__",
+            ),
+            (
+                "blank_item_description",
+                {"item_description": ""},
+                "item_description",
+            ),
+            (
+                "blank_pickup_location",
+                {"pickup_location": "   "},
+                "pickup_location",
+            ),
+            (
+                "blank_dropoff_location",
+                {"dropoff_location": ""},
+                "dropoff_location",
+            ),
+            ("blank_fee", {"delivery_fee": ""}, "delivery_fee"),
+        )
+
+        for case, overrides, error_field in invalid_cases:
+            with self.subTest(case=case):
+                data = valid_data.copy()
+                data.update(overrides)
+                response = self.client.post(url, data)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(
+                    error_field,
+                    response.context["form"].errors,
+                )
+                self.assertEqual(DeliveryRequest.objects.count(), 0)
+
+    def test_courier_cannot_open_customer_create_page(self):
+        self.client.force_login(self.courier)
+
+        response = self.client.get(reverse("deliveries:create_delivery"))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Access denied", status_code=403)
+
+    def test_anonymous_users_are_redirected_to_login_on_every_endpoint(self):
+        endpoints = (
+            ("deliveries:my_deliveries", None, "get"),
+            ("deliveries:available_deliveries", None, "get"),
+            ("deliveries:create_delivery", None, "get"),
+            ("deliveries:delivery_detail", 1, "get"),
+            ("deliveries:edit_delivery", 1, "get"),
+            ("deliveries:delete_delivery_confirm", 1, "get"),
+            ("deliveries:delete_delivery", 1, "post"),
+            ("deliveries:cancel_delivery", 1, "post"),
+            ("deliveries:accept_delivery", 1, "post"),
+            ("deliveries:update_delivery_status", 1, "post"),
+        )
+
+        for url_name, pk, method in endpoints:
+            with self.subTest(url_name=url_name, method=method):
+                url = (
+                    reverse(url_name)
+                    if pk is None
+                    else reverse(url_name, args=[pk])
+                )
+                response = getattr(self.client, method)(url)
+
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(
+                    response.url.startswith(reverse("login"))
+                )
+
+    def test_cancel_and_status_update_require_post(self):
+        pending = self.create_delivery(self.customer)
+        self.client.force_login(self.customer)
+
+        response = self.client.get(
+            reverse("deliveries:cancel_delivery", args=[pending.pk])
+        )
+        self.assertEqual(response.status_code, 405)
+        pending.refresh_from_db()
+        self.assertEqual(pending.status, DeliveryRequest.Status.PENDING)
+
+        accepted = self.create_delivery(
+            self.customer,
+            courier=self.courier,
+            status=DeliveryRequest.Status.ACCEPTED,
+        )
+        self.client.force_login(self.courier)
+
+        response = self.client.get(
+            reverse(
+                "deliveries:update_delivery_status",
+                args=[accepted.pk],
+            )
+        )
+        self.assertEqual(response.status_code, 405)
+        accepted.refresh_from_db()
+        self.assertEqual(
+            accepted.status,
+            DeliveryRequest.Status.ACCEPTED,
+        )
+
+    def test_cancel_allowed_only_for_pending_and_accepted(self):
+        self.client.force_login(self.customer)
+
+        allowed = (
+            (DeliveryRequest.Status.PENDING, None),
+            (DeliveryRequest.Status.ACCEPTED, self.courier),
+        )
+        for status, courier in allowed:
+            with self.subTest(status=status):
+                delivery = self.create_delivery(
+                    self.customer,
+                    courier=courier,
+                    status=status,
+                )
+                response = self.client.post(
+                    reverse(
+                        "deliveries:cancel_delivery",
+                        args=[delivery.pk],
+                    )
+                )
+
+                self.assertRedirects(
+                    response,
+                    reverse(
+                        "deliveries:delivery_detail",
+                        args=[delivery.pk],
+                    ),
+                )
+                delivery.refresh_from_db()
+                self.assertEqual(
+                    delivery.status,
+                    DeliveryRequest.Status.CANCELLED,
+                )
+
+        blocked = (
+            DeliveryRequest.Status.IN_TRANSIT,
+            DeliveryRequest.Status.DELIVERED,
+            DeliveryRequest.Status.CANCELLED,
+        )
+        for status in blocked:
+            with self.subTest(status=status):
+                delivery = self.create_delivery(
+                    self.customer,
+                    courier=self.courier,
+                    status=status,
+                )
+                response = self.client.post(
+                    reverse(
+                        "deliveries:cancel_delivery",
+                        args=[delivery.pk],
+                    )
+                )
+
+                self.assertRedirects(
+                    response,
+                    reverse(
+                        "deliveries:delivery_detail",
+                        args=[delivery.pk],
+                    ),
+                )
+                delivery.refresh_from_db()
+                self.assertEqual(delivery.status, status)
+
+    def test_status_update_rejects_skips_backwards_and_unknown_statuses(self):
+        self.client.force_login(self.courier)
+        cases = (
+            (
+                DeliveryRequest.Status.ACCEPTED,
+                DeliveryRequest.Status.DELIVERED,
+            ),
+            (
+                DeliveryRequest.Status.ACCEPTED,
+                DeliveryRequest.Status.CANCELLED,
+            ),
+            (DeliveryRequest.Status.ACCEPTED, "UNKNOWN"),
+            (
+                DeliveryRequest.Status.IN_TRANSIT,
+                DeliveryRequest.Status.ACCEPTED,
+            ),
+            (
+                DeliveryRequest.Status.IN_TRANSIT,
+                DeliveryRequest.Status.PENDING,
+            ),
+            (
+                DeliveryRequest.Status.DELIVERED,
+                DeliveryRequest.Status.IN_TRANSIT,
+            ),
+        )
+
+        for current_status, attempted_status in cases:
+            with self.subTest(
+                current_status=current_status,
+                attempted_status=attempted_status,
+            ):
+                delivery = self.create_delivery(
+                    self.customer,
+                    courier=self.courier,
+                    status=current_status,
+                )
+                response = self.client.post(
+                    reverse(
+                        "deliveries:update_delivery_status",
+                        args=[delivery.pk],
+                    ),
+                    {"status": attempted_status},
+                )
+
+                self.assertRedirects(
+                    response,
+                    reverse(
+                        "deliveries:delivery_detail",
+                        args=[delivery.pk],
+                    ),
+                )
+                delivery.refresh_from_db()
+                self.assertEqual(delivery.status, current_status)
+
+    def test_non_existent_delivery_ids_return_404(self):
+        self.client.force_login(self.customer)
+
+        self.assertEqual(
+            self.client.get("/deliveries/99999/").status_code,
+            404,
+        )
+        for url_name in (
+            "deliveries:delivery_detail",
+            "deliveries:edit_delivery",
+            "deliveries:delete_delivery_confirm",
+        ):
+            with self.subTest(url_name=url_name):
+                response = self.client.get(
+                    reverse(url_name, args=[99999])
+                )
+                self.assertEqual(response.status_code, 404)
+
+        for url_name in (
+            "deliveries:delete_delivery",
+            "deliveries:cancel_delivery",
+        ):
+            with self.subTest(url_name=url_name):
+                response = self.client.post(
+                    reverse(url_name, args=[99999])
+                )
+                self.assertEqual(response.status_code, 404)
+
+        self.client.force_login(self.courier)
+        for url_name in (
+            "deliveries:accept_delivery",
+            "deliveries:update_delivery_status",
+        ):
+            with self.subTest(url_name=url_name):
+                response = self.client.post(
+                    reverse(url_name, args=[99999])
+                )
+                self.assertEqual(response.status_code, 404)
+
     def test_delete_requires_post_and_only_pending(self):
         delivery = self.create_delivery(self.customer)
         self.client.force_login(self.customer)
@@ -430,6 +707,8 @@ class DeliveryRequestTests(TestCase):
         self.assertTrue(
             DeliveryRequest.objects.filter(pk=accepted.pk).exists()
         )
+        accepted.refresh_from_db()
+        self.assertEqual(accepted.status, DeliveryRequest.Status.ACCEPTED)
 
     def test_delete_confirmation_page_shows_before_deleting(self):
         delivery = self.create_delivery(self.customer)
