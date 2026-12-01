@@ -45,7 +45,10 @@
                                 <a href="{% url 'deliveries:delivery_detail' item.pk %}" class="btn btn-sm btn-outline">View</a>
                                 {% if user == item.customer and item.status == "PENDING" %}
                                     <a href="{% url 'deliveries:edit_delivery' item.pk %}" class="btn btn-sm btn-outline">Edit</a>
-                                    <a href="{% url 'deliveries:delete_delivery' item.pk %}" class="btn btn-sm btn-danger">Delete</a>
+                                    <form method="post" action="{% url 'deliveries:delete_delivery' item.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                                    </form>
                                 {% endif %}
                             </div>
                         </td>
