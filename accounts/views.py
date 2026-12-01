@@ -2,6 +2,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -19,9 +20,11 @@ def role_required(*allowed_roles):
             if request.user.role not in allowed_roles:
                 messages.error(
                     request,
-                    "Access denied: you cannot access another role's dashboard.",
+                    "Access denied: your account role cannot access this page.",
                 )
-                return redirect("dashboard_redirect")
+                raise PermissionDenied(
+                    "You do not have permission to access this page."
+                )
             return view_func(request, *args, **kwargs)
 
         return wrapped_view
@@ -45,10 +48,9 @@ def register_view(request):
     return render(request, "accounts/register.html", {"form": form})
 
 
+@login_required
 def home_view(request):
-    if request.user.is_authenticated:
-        return redirect("dashboard_redirect")
-    return redirect("login")
+    return redirect("dashboard_redirect")
 
 
 @login_required
