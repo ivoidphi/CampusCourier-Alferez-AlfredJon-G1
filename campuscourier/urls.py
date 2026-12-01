@@ -4,6 +4,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 
+handler403 = "campuscourier.views.handler403"
 handler404 = "campuscourier.views.handler404"
 handler500 = "campuscourier.views.handler500"
 
