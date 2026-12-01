@@ -76,7 +76,15 @@ def delivery_detail(request, pk):
     ):
         messages.error(request, "You do not have permission to view this delivery request.")
         return redirect("deliveries:my_deliveries")
-    return render(request, "deliveries/request_detail.html", {"delivery": delivery})
+    can_cancel = is_owner and delivery.status in (
+        DeliveryRequest.Status.PENDING,
+        DeliveryRequest.Status.ACCEPTED,
+    )
+    return render(
+        request,
+        "deliveries/request_detail.html",
+        {"delivery": delivery, "can_cancel": can_cancel},
+    )
 
 
 @login_required
@@ -128,6 +136,43 @@ def delete_delivery(request, pk):
         "deliveries/request_confirm_delete.html",
         {"delivery": delivery},
     )
+
+
+@login_required
+@require_POST
+def cancel_delivery(request, pk):
+    delivery = get_object_or_404(
+        DeliveryRequest,
+        pk=pk,
+        customer=request.user,
+    )
+    cancellable_statuses = (
+        DeliveryRequest.Status.PENDING,
+        DeliveryRequest.Status.ACCEPTED,
+    )
+    if delivery.status not in cancellable_statuses:
+        messages.error(
+            request,
+            (
+                f"Delivery #{delivery.pk} cannot be cancelled because it is "
+                f"{delivery.get_status_display()}."
+            ),
+        )
+        return redirect("deliveries:delivery_detail", pk=delivery.pk)
+
+    cancelled = DeliveryRequest.objects.filter(
+        pk=delivery.pk,
+        customer=request.user,
+        status__in=cancellable_statuses,
+    ).update(
+        status=DeliveryRequest.Status.CANCELLED,
+        updated_at=timezone.now(),
+    )
+    if cancelled:
+        messages.success(request, f"Delivery #{delivery.pk} has been cancelled.")
+    else:
+        messages.error(request, "This delivery request can no longer be cancelled.")
+    return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
 
 @login_required
