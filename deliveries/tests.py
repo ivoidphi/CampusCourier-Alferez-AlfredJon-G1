@@ -1,6 +1,9 @@
 import re
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -92,6 +95,32 @@ class DeliveryRequestTests(TestCase):
         self.client.force_login(self.courier)
         response = self.client.get(reverse("deliveries:my_deliveries"))
         self.assertEqual(list(response.context["deliveries"]), [assigned_delivery])
+
+    def test_list_and_detail_querysets_prefetch_related_users(self):
+        delivery = self.create_delivery(
+            self.customer,
+            courier=self.courier,
+            status=DeliveryRequest.Status.ACCEPTED,
+        )
+        self.client.force_login(self.customer)
+
+        response = self.client.get(reverse("deliveries:my_deliveries"))
+        queryset = response.context["deliveries"]
+        self.assertIn("customer", queryset.query.select_related)
+        self.assertIn("courier", queryset.query.select_related)
+
+        response = self.client.get(
+            reverse("deliveries:delivery_detail", args=[delivery.pk])
+        )
+        fields_cache = response.context["delivery"]._state.fields_cache
+        self.assertIn("customer", fields_cache)
+        self.assertIn("courier", fields_cache)
+
+        self.client.force_login(self.courier)
+        response = self.client.get(reverse("deliveries:available_deliveries"))
+        queryset = response.context["deliveries"]
+        self.assertIn("customer", queryset.query.select_related)
+        self.assertIn("courier", queryset.query.select_related)
 
     def test_only_couriers_can_browse_available_deliveries(self):
         delivery = self.create_delivery(self.customer)
@@ -402,6 +431,53 @@ class DeliveryRequestTests(TestCase):
             DeliveryRequest.objects.filter(pk=accepted.pk).exists()
         )
 
+    def test_delete_confirmation_page_shows_before_deleting(self):
+        delivery = self.create_delivery(self.customer)
+        self.client.force_login(self.customer)
+        confirm_url = reverse(
+            "deliveries:delete_delivery_confirm",
+            args=[delivery.pk],
+        )
+
+        response = self.client.get(confirm_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Delete Delivery Request")
+        self.assertContains(response, delivery.item_description)
+        self.assertContains(
+            response,
+            reverse("deliveries:delete_delivery", args=[delivery.pk]),
+        )
+        self.assertTrue(
+            DeliveryRequest.objects.filter(pk=delivery.pk).exists()
+        )
+
+    def test_delete_confirmation_page_is_scoped_to_owner_and_role(self):
+        delivery = self.create_delivery(self.customer)
+        confirm_url = reverse(
+            "deliveries:delete_delivery_confirm",
+            args=[delivery.pk],
+        )
+
+        self.client.force_login(self.other_customer)
+        response = self.client.get(confirm_url)
+        self.assertEqual(response.status_code, 404)
+
+        self.client.force_login(self.courier)
+        response = self.client.get(confirm_url)
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Access denied", status_code=403)
+
+    def test_cancel_form_asks_for_confirmation(self):
+        delivery = self.create_delivery(self.customer)
+        self.client.force_login(self.customer)
+
+        response = self.client.get(
+            reverse("deliveries:delivery_detail", args=[delivery.pk])
+        )
+
+        self.assertContains(response, "return confirm(")
+
     def test_create_ignores_crafted_customer_courier_and_status(self):
         self.client.force_login(self.customer)
         response = self.client.post(
@@ -458,3 +534,126 @@ class DeliveryRequestTests(TestCase):
         self.assertEqual(delivery.delivery_fee, original_fee)
         self.assertEqual(delivery.courier, self.courier)
         self.assertEqual(delivery.status, DeliveryRequest.Status.ACCEPTED)
+
+
+class DeliveryRequestModelTests(TestCase):
+    def setUp(self):
+        self.customer = CustomUser.objects.create_user(
+            username="model-customer",
+            email="model-customer@example.edu",
+            password="test-password-123",
+            role=CustomUser.Role.CUSTOMER,
+            student_id="model-customer",
+            contact_number="09171234567",
+        )
+        self.courier = CustomUser.objects.create_user(
+            username="model-courier",
+            email="model-courier@example.edu",
+            password="test-password-123",
+            role=CustomUser.Role.COURIER,
+            student_id="model-courier",
+            contact_number="09171234567",
+        )
+
+    def create_delivery(self, **overrides):
+        values = {
+            "customer": self.customer,
+            "item_description": "Coffee",
+            "pickup_location": "Main Canteen",
+            "dropoff_location": "Library",
+            "delivery_fee": Decimal("25.00"),
+        }
+        values.update(overrides)
+        return DeliveryRequest.objects.create(**values)
+
+    def test_status_defaults_to_pending(self):
+        delivery = self.create_delivery()
+
+        self.assertEqual(delivery.status, DeliveryRequest.Status.PENDING)
+        field = DeliveryRequest._meta.get_field("status")
+        self.assertEqual(field.default, DeliveryRequest.Status.PENDING)
+        self.assertTrue(field.choices)
+
+    def test_courier_is_optional(self):
+        field = DeliveryRequest._meta.get_field("courier")
+        self.assertTrue(field.null)
+        self.assertTrue(field.blank)
+        self.assertIsNone(self.create_delivery().courier)
+
+    def test_fee_validators_reject_out_of_range_values(self):
+        for fee in (Decimal("0"), Decimal("-1"), Decimal("5000.01")):
+            with self.subTest(fee=fee):
+                delivery = DeliveryRequest(
+                    customer=self.customer,
+                    item_description="Coffee",
+                    pickup_location="Main Canteen",
+                    dropoff_location="Library",
+                    delivery_fee=fee,
+                )
+                with self.assertRaises(ValidationError) as caught:
+                    delivery.full_clean()
+                self.assertIn("delivery_fee", caught.exception.message_dict)
+
+    def test_database_rejects_non_positive_fee(self):
+        for fee in (Decimal("0"), Decimal("-1")):
+            with self.subTest(fee=fee):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        self.create_delivery(delivery_fee=fee)
+
+    def test_deleting_customer_is_protected(self):
+        delivery = self.create_delivery()
+
+        with self.assertRaises(ProtectedError):
+            self.customer.delete()
+
+        self.assertTrue(
+            DeliveryRequest.objects.filter(pk=delivery.pk).exists()
+        )
+
+    def test_deleting_courier_keeps_request_and_clears_courier(self):
+        delivery = self.create_delivery(
+            courier=self.courier,
+            status=DeliveryRequest.Status.ACCEPTED,
+        )
+
+        self.courier.delete()
+        delivery.refresh_from_db()
+
+        self.assertIsNone(delivery.courier)
+        self.assertEqual(delivery.status, DeliveryRequest.Status.ACCEPTED)
+
+    def test_admin_delete_page_does_not_crash_for_protected_customer(self):
+        admin = CustomUser.objects.create_superuser(
+            username="model-admin",
+            email="model-admin@example.edu",
+            password="test-password-123",
+            student_id="model-admin",
+            contact_number="09170000000",
+        )
+        self.create_delivery()
+        self.client.force_login(admin)
+
+        response = self.client.get(
+            reverse(
+                "admin:accounts_customuser_delete",
+                args=[self.customer.pk],
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            CustomUser.objects.filter(pk=self.customer.pk).exists()
+        )
+
+        response = self.client.post(
+            reverse(
+                "admin:accounts_customuser_delete",
+                args=[self.customer.pk],
+            ),
+            {"post": "yes"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            CustomUser.objects.filter(pk=self.customer.pk).exists()
+        )
+        self.assertTrue(DeliveryRequest.objects.exists())

@@ -64,7 +64,9 @@ def dashboard_redirect_view(request):
 
 @role_required(CustomUser.Role.CUSTOMER)
 def customer_dashboard_view(request):
-    deliveries = DeliveryRequest.objects.filter(customer=request.user)
+    deliveries = DeliveryRequest.objects.select_related(
+        "customer", "courier"
+    ).filter(customer=request.user)
     active_statuses = (
         DeliveryRequest.Status.PENDING,
         DeliveryRequest.Status.ACCEPTED,
@@ -87,7 +89,9 @@ def customer_dashboard_view(request):
 
 @role_required(CustomUser.Role.COURIER)
 def courier_dashboard_view(request):
-    deliveries = DeliveryRequest.objects.filter(courier=request.user)
+    deliveries = DeliveryRequest.objects.select_related(
+        "customer", "courier"
+    ).filter(courier=request.user)
     return render(
         request,
         "accounts/courier_dashboard.html",
