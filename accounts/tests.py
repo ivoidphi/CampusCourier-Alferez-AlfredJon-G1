@@ -94,16 +94,28 @@ class RoleDashboardTests(TestCase):
 
         response = self.client.get(reverse("courier_dashboard"))
 
-        self.assertRedirects(
-            response,
-            reverse("dashboard_redirect"),
-            fetch_redirect_response=False,
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Access Denied", status_code=403)
+        self.assertContains(response, "Access denied", status_code=403)
+
+    def test_each_role_is_limited_to_its_dashboard(self):
+        checks = (
+            (CustomUser.Role.CUSTOMER, "courier_dashboard"),
+            (CustomUser.Role.CUSTOMER, "admin_dashboard"),
+            (CustomUser.Role.COURIER, "customer_dashboard"),
+            (CustomUser.Role.COURIER, "admin_dashboard"),
+            (CustomUser.Role.ADMIN, "customer_dashboard"),
+            (CustomUser.Role.ADMIN, "courier_dashboard"),
         )
-        self.assertRedirects(
-            self.client.get(response.url),
-            reverse("customer_dashboard"),
-        )
-        self.assertEqual(len(list(response.wsgi_request._messages)), 1)
+        for role, url_name in checks:
+            with self.subTest(role=role, url_name=url_name):
+                user = self.create_user(role, suffix=f"-{url_name}")
+                self.client.force_login(user)
+
+                response = self.client.get(reverse(url_name))
+
+                self.assertEqual(response.status_code, 403)
+                self.assertContains(response, "Access denied", status_code=403)
 
     def test_dashboard_redirect_uses_user_role(self):
         user = self.create_user(CustomUser.Role.COURIER)
@@ -153,7 +165,11 @@ class RoleDashboardTests(TestCase):
     def test_home_redirects_to_login_for_anonymous_visitors(self):
         response = self.client.get(reverse("home"))
 
-        self.assertRedirects(response, reverse("login"))
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('home')}",
+            fetch_redirect_response=False,
+        )
 
     def test_admin_dashboard_lists_unverified_students(self):
         admin = self.create_user(CustomUser.Role.ADMIN)
@@ -213,10 +229,68 @@ class RoleDashboardTests(TestCase):
 
         response = self.client.post(reverse("verify_student", args=[student.pk]))
 
-        self.assertRedirects(
-            response,
-            reverse("dashboard_redirect"),
-            fetch_redirect_response=False,
-        )
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Access denied", status_code=403)
         student.refresh_from_db()
         self.assertFalse(student.is_verified_student)
+
+    def test_protected_views_redirect_anonymous_users(self):
+        protected_urls = (
+            reverse("home"),
+            reverse("dashboard_redirect"),
+            reverse("customer_dashboard"),
+            reverse("courier_dashboard"),
+            reverse("admin_dashboard"),
+            reverse("profile"),
+            reverse("verify_student", args=[1]),
+            reverse("deliveries:my_deliveries"),
+            reverse("deliveries:available_deliveries"),
+            reverse("deliveries:create_delivery"),
+            reverse("deliveries:delivery_detail", args=[1]),
+            reverse("deliveries:edit_delivery", args=[1]),
+            reverse("deliveries:delete_delivery", args=[1]),
+            reverse("deliveries:cancel_delivery", args=[1]),
+            reverse("deliveries:accept_delivery", args=[1]),
+            reverse("deliveries:update_delivery_status", args=[1]),
+        )
+        for url in protected_urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.url.startswith(reverse("login")))
+
+    def test_logout_requires_post(self):
+        user = self.create_user(CustomUser.Role.CUSTOMER)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("logout"))
+        self.assertEqual(response.status_code, 405)
+        self.assertIn("_auth_user_id", self.client.session)
+
+        response = self.client.post(reverse("logout"))
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_profile_cannot_change_role_or_student_id(self):
+        user = self.create_user(CustomUser.Role.CUSTOMER)
+        original_student_id = user.student_id
+        self.client.force_login(user)
+
+        response = self.client.post(
+            reverse("profile"),
+            {
+                "first_name": "Updated",
+                "last_name": "Student",
+                "email": user.email,
+                "contact_number": user.contact_number,
+                "campus_building_or_dept": user.campus_building_or_dept,
+                "role": CustomUser.Role.ADMIN,
+                "student_id": "hijacked-student-id",
+            },
+        )
+
+        self.assertRedirects(response, reverse("profile"))
+        user.refresh_from_db()
+        self.assertEqual(user.first_name, "Updated")
+        self.assertEqual(user.role, CustomUser.Role.CUSTOMER)
+        self.assertEqual(user.student_id, original_student_id)
