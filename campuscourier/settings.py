@@ -13,7 +13,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set SECRET_KEY in the environment or .env file.")
 
-DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
+DEBUG = os.environ.get("DEBUG", "False").strip().lower() in {"true", "1", "yes", "on"}
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(
@@ -64,28 +64,32 @@ TEMPLATES = [
 WSGI_APPLICATION = "campuscourier.wsgi.application"
 ASGI_APPLICATION = "campuscourier.asgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("DB_NAME", "postgres"),
-        "USER": os.environ.get("DB_USER"),
-        "PASSWORD": os.environ.get("DB_PASSWORD"),
-        "HOST": os.environ.get("DB_HOST"),
-        "PORT": os.environ.get("DB_PORT", "5432"),
-        "OPTIONS": {"sslmode": "require"},
-        "DISABLE_SERVER_SIDE_CURSORS": True,
+DB_NAME = os.environ.get("DB_NAME")
+DB_USER = os.environ.get("DB_USER")
+DB_PASSWORD = os.environ.get("DB_PASSWORD")
+DB_HOST = os.environ.get("DB_HOST")
+DB_PORT = os.environ.get("DB_PORT", "5432")
+
+if DB_USER and DB_PASSWORD and DB_HOST:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": DB_NAME or "postgres",
+            "USER": DB_USER,
+            "PASSWORD": DB_PASSWORD,
+            "HOST": DB_HOST,
+            "PORT": DB_PORT,
+            "OPTIONS": {"sslmode": "require"},
+            "DISABLE_SERVER_SIDE_CURSORS": True,
+        }
     }
-}
-missing_database_settings = [
-    key
-    for key in ("USER", "PASSWORD", "HOST")
-    if not DATABASES["default"][key]
-]
-if missing_database_settings:
-    missing_settings = ", ".join(f"DB_{key}" for key in missing_database_settings)
-    raise ImproperlyConfigured(
-        f"Set the required PostgreSQL environment variables: {missing_settings}."
-    )
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 AUTH_USER_MODEL = "accounts.CustomUser"
 
