@@ -31,13 +31,10 @@
         <a href="{% url 'deliveries:my_deliveries' %}" class="btn btn-outline">Back to List</a>
         {% if user == delivery.customer and delivery.status == "PENDING" %}
             <a href="{% url 'deliveries:edit_delivery' delivery.pk %}" class="btn">Edit</a>
-            <form method="post" action="{% url 'deliveries:delete_delivery' delivery.pk %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-danger">Delete</button>
-            </form>
+            <a href="{% url 'deliveries:delete_delivery_confirm' delivery.pk %}" class="btn btn-danger">Delete</a>
         {% endif %}
         {% if can_cancel %}
-            <form method="post" action="{% url 'deliveries:cancel_delivery' delivery.pk %}">
+            <form method="post" action="{% url 'deliveries:cancel_delivery' delivery.pk %}" onsubmit="return confirm('Cancel this delivery request? This cannot be undone.');">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-danger">Cancel Request</button>
             </form>
