@@ -2,6 +2,10 @@
 
 {% block title %}Delivery #{{ delivery.id }} — CampusCourier{% endblock %}
 
+{% block extra_head %}
+<meta http-equiv="refresh" content="30">
+{% endblock %}
+
 {% block content %}
 <div class="form-page delivery-detail">
     <div class="page-header">
@@ -28,6 +32,12 @@
         {% if user == delivery.customer and delivery.status == "PENDING" %}
             <a href="{% url 'deliveries:edit_delivery' delivery.pk %}" class="btn">Edit</a>
             <a href="{% url 'deliveries:delete_delivery' delivery.pk %}" class="btn btn-danger">Delete</a>
+        {% endif %}
+        {% if can_cancel %}
+            <form method="post" action="{% url 'deliveries:cancel_delivery' delivery.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">Cancel Request</button>
+            </form>
         {% endif %}
         {% if user.role == "COURIER" and delivery.status == "PENDING" and delivery.customer != user %}
             <form method="post" action="{% url 'deliveries:accept_delivery' delivery.pk %}">

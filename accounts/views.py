@@ -85,7 +85,22 @@ def customer_dashboard_view(request):
 
 @role_required(CustomUser.Role.COURIER)
 def courier_dashboard_view(request):
-    return render(request, "accounts/courier_dashboard.html")
+    deliveries = DeliveryRequest.objects.filter(courier=request.user)
+    return render(
+        request,
+        "accounts/courier_dashboard.html",
+        {
+            "accepted_count": deliveries.filter(
+                status=DeliveryRequest.Status.ACCEPTED
+            ).count(),
+            "in_transit_count": deliveries.filter(
+                status=DeliveryRequest.Status.IN_TRANSIT
+            ).count(),
+            "delivered_count": deliveries.filter(
+                status=DeliveryRequest.Status.DELIVERED
+            ).count(),
+        },
+    )
 
 
 @role_required(CustomUser.Role.ADMIN)
