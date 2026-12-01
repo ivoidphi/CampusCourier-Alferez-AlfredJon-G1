@@ -2,6 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -18,11 +19,13 @@ class DeliveryRequest(models.Model):
 
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        # PROTECT: never cascade-delete delivery history when a customer is removed.
+        on_delete=models.PROTECT,
         related_name="customer_deliveries",
     )
     courier = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        # SET_NULL: keep the request and its history if a courier account is removed.
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -32,7 +35,14 @@ class DeliveryRequest(models.Model):
     pickup_location = models.CharField(max_length=150)
     dropoff_location = models.CharField(max_length=150)
     notes = models.TextField(blank=True)
-    delivery_fee = models.DecimalField(max_digits=8, decimal_places=2)
+    delivery_fee = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(MIN_DELIVERY_FEE),
+            MaxValueValidator(MAX_DELIVERY_FEE),
+        ],
+    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -43,6 +53,12 @@ class DeliveryRequest(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(delivery_fee__gt=0),
+                name="delivery_request_fee_positive",
+            ),
+        ]
 
     def clean(self):
         super().clean()

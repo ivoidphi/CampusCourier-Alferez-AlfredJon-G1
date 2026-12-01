@@ -1,11 +1,13 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import CustomUser
+from accounts.views import role_required
 
 from .forms import DeliveryRequestForm
 from .models import DeliveryRequest
@@ -13,29 +15,27 @@ from .models import DeliveryRequest
 
 @login_required
 def my_deliveries(request):
+    deliveries = DeliveryRequest.objects.select_related("customer", "courier")
     if request.user.role == CustomUser.Role.CUSTOMER:
-        deliveries = DeliveryRequest.objects.filter(customer=request.user)
+        deliveries = deliveries.filter(customer=request.user)
     elif request.user.role == CustomUser.Role.COURIER:
-        deliveries = DeliveryRequest.objects.filter(courier=request.user)
+        deliveries = deliveries.filter(courier=request.user)
     else:
-        deliveries = DeliveryRequest.objects.all()
+        deliveries = deliveries.all()
     return render(request, "deliveries/request_list.html", {"deliveries": deliveries})
 
 
-@login_required
+@role_required(CustomUser.Role.CUSTOMER)
 def create_delivery(request):
-    if request.user.role != CustomUser.Role.CUSTOMER:
-        messages.error(request, "Only Student Customers can create delivery requests.")
-        return redirect("deliveries:my_deliveries")
-
     if request.method == "POST":
         form = DeliveryRequestForm(request.POST)
         if form.is_valid():
-            delivery = form.save(commit=False)
-            delivery.customer = request.user
-            delivery.courier = None
-            delivery.status = DeliveryRequest.Status.PENDING
-            delivery.save()
+            with transaction.atomic():
+                delivery = form.save(commit=False)
+                delivery.customer = request.user
+                delivery.courier = None
+                delivery.status = DeliveryRequest.Status.PENDING
+                delivery.save()
             messages.success(request, "Delivery request posted successfully!")
             return redirect("deliveries:delivery_detail", pk=delivery.pk)
         messages.error(request, "Please fix the errors below.")
@@ -55,15 +55,14 @@ def create_delivery(request):
 
 @login_required
 def delivery_detail(request, pk):
-    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+    delivery = get_object_or_404(
+        DeliveryRequest.objects.select_related("customer", "courier"),
+        pk=pk,
+    )
     is_owner = delivery.customer_id == request.user.pk
     is_assigned_courier = delivery.courier_id == request.user.pk
     is_open_for_courier = (
         request.user.role == CustomUser.Role.COURIER
-        and delivery.status == DeliveryRequest.Status.PENDING
-    )
-    is_open_for_customer = (
-        request.user.role == CustomUser.Role.CUSTOMER
         and delivery.status == DeliveryRequest.Status.PENDING
         and delivery.courier_id is None
     )
@@ -74,11 +73,13 @@ def delivery_detail(request, pk):
         is_owner
         or is_assigned_courier
         or is_open_for_courier
-        or is_open_for_customer
         or is_admin
     ):
-        messages.error(request, "You do not have permission to view this delivery request.")
-        return redirect("deliveries:my_deliveries")
+        messages.error(
+            request,
+            "You do not have permission to view this delivery request.",
+        )
+        raise Http404("Delivery request not found.")
     can_cancel = is_owner and delivery.status in (
         DeliveryRequest.Status.PENDING,
         DeliveryRequest.Status.ACCEPTED,
@@ -90,9 +91,12 @@ def delivery_detail(request, pk):
     )
 
 
-@login_required
+@role_required(CustomUser.Role.CUSTOMER)
 def edit_delivery(request, pk):
-    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+    delivery = get_object_or_404(
+        DeliveryRequest.objects.select_related("customer", "courier"),
+        pk=pk,
+    )
     if delivery.customer_id != request.user.pk:
         messages.error(request, "You can only edit your own delivery requests.")
         raise Http404("Delivery request not found.")
@@ -106,7 +110,8 @@ def edit_delivery(request, pk):
     if request.method == "POST":
         form = DeliveryRequestForm(request.POST, instance=delivery)
         if form.is_valid():
-            form.save()
+            with transaction.atomic():
+                form.save()
             messages.success(request, "Delivery request updated successfully.")
             return redirect("deliveries:delivery_detail", pk=delivery.pk)
         messages.error(request, "Please fix the errors below.")
@@ -124,7 +129,31 @@ def edit_delivery(request, pk):
     )
 
 
-@login_required
+@role_required(CustomUser.Role.CUSTOMER)
+@require_GET
+def delete_delivery_confirm(request, pk):
+    delivery = get_object_or_404(
+        DeliveryRequest.objects.select_related("customer", "courier"),
+        pk=pk,
+    )
+    if delivery.customer_id != request.user.pk:
+        messages.error(request, "You can only delete your own delivery requests.")
+        raise Http404("Delivery request not found.")
+    if delivery.status != DeliveryRequest.Status.PENDING:
+        messages.error(
+            request,
+            "You can only delete a delivery request while it is still Pending.",
+        )
+        return redirect("deliveries:delivery_detail", pk=delivery.pk)
+    return render(
+        request,
+        "deliveries/request_confirm_delete.html",
+        {"delivery": delivery},
+    )
+
+
+@role_required(CustomUser.Role.CUSTOMER)
+@require_POST
 def delete_delivery(request, pk):
     delivery = get_object_or_404(DeliveryRequest, pk=pk)
     if delivery.customer_id != request.user.pk:
@@ -136,18 +165,13 @@ def delete_delivery(request, pk):
             "You can only delete a delivery request while it is still Pending.",
         )
         return redirect("deliveries:delivery_detail", pk=delivery.pk)
-    if request.method == "POST":
+    with transaction.atomic():
         delivery.delete()
-        messages.success(request, "Delivery request deleted.")
-        return redirect("deliveries:my_deliveries")
-    return render(
-        request,
-        "deliveries/request_confirm_delete.html",
-        {"delivery": delivery},
-    )
+    messages.success(request, "Delivery request deleted.")
+    return redirect("deliveries:my_deliveries")
 
 
-@login_required
+@role_required(CustomUser.Role.CUSTOMER)
 @require_POST
 def cancel_delivery(request, pk):
     delivery = get_object_or_404(DeliveryRequest, pk=pk)
@@ -169,14 +193,16 @@ def cancel_delivery(request, pk):
         )
         return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
-    cancelled = DeliveryRequest.objects.filter(
-        pk=delivery.pk,
-        customer=request.user,
-        status__in=cancellable_statuses,
-    ).update(
-        status=DeliveryRequest.Status.CANCELLED,
-        updated_at=timezone.now(),
-    )
+    cancelled = 0
+    with transaction.atomic():
+        cancelled = DeliveryRequest.objects.filter(
+            pk=delivery.pk,
+            customer=request.user,
+            status__in=cancellable_statuses,
+        ).update(
+            status=DeliveryRequest.Status.CANCELLED,
+            updated_at=timezone.now(),
+        )
     if cancelled:
         messages.success(request, f"Delivery #{delivery.pk} has been cancelled.")
     else:
@@ -184,21 +210,16 @@ def cancel_delivery(request, pk):
     return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
 
-@login_required
+@role_required(CustomUser.Role.COURIER)
 def available_deliveries(request):
-    if request.user.role not in (
-        CustomUser.Role.CUSTOMER,
-        CustomUser.Role.COURIER,
-    ):
-        messages.error(
-            request,
-            "Only Student Customers and Couriers can browse open requests.",
+    open_requests = (
+        DeliveryRequest.objects.select_related("customer", "courier")
+        .filter(
+            status=DeliveryRequest.Status.PENDING,
+            courier__isnull=True,
         )
-        return redirect("deliveries:my_deliveries")
-    open_requests = DeliveryRequest.objects.filter(
-        status=DeliveryRequest.Status.PENDING,
-        courier__isnull=True,
-    ).exclude(customer=request.user)
+        .exclude(customer=request.user)
+    )
     return render(
         request,
         "deliveries/available_deliveries.html",
@@ -206,28 +227,27 @@ def available_deliveries(request):
     )
 
 
-@login_required
+@role_required(CustomUser.Role.COURIER)
 @require_POST
 def accept_delivery(request, pk):
     delivery = get_object_or_404(DeliveryRequest, pk=pk)
-
-    if request.user.role != CustomUser.Role.COURIER:
-        messages.error(request, "Only Student Couriers can accept deliveries.")
-        return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
     if delivery.customer_id == request.user.pk:
         messages.error(request, "You cannot accept your own delivery request.")
         return redirect("deliveries:delivery_detail", pk=pk)
 
-    claimed = DeliveryRequest.objects.filter(
-        pk=pk,
-        status=DeliveryRequest.Status.PENDING,
-        courier__isnull=True,
-    ).update(
-        courier=request.user,
-        status=DeliveryRequest.Status.ACCEPTED,
-        updated_at=timezone.now(),
-    )
+    # Conditional UPDATE keeps acceptance race-safe: only one courier can win.
+    claimed = 0
+    with transaction.atomic():
+        claimed = DeliveryRequest.objects.filter(
+            pk=pk,
+            status=DeliveryRequest.Status.PENDING,
+            courier__isnull=True,
+        ).update(
+            courier=request.user,
+            status=DeliveryRequest.Status.ACCEPTED,
+            updated_at=timezone.now(),
+        )
     if not claimed:
         messages.error(request, "This delivery request is no longer available.")
         return redirect("deliveries:available_deliveries")
@@ -236,14 +256,10 @@ def accept_delivery(request, pk):
     return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
 
-@login_required
+@role_required(CustomUser.Role.COURIER)
 @require_POST
 def update_delivery_status(request, pk):
     delivery = get_object_or_404(DeliveryRequest, pk=pk)
-
-    if request.user.role != CustomUser.Role.COURIER:
-        messages.error(request, "Only Student Couriers can update delivery status.")
-        return redirect("deliveries:my_deliveries")
 
     if delivery.courier_id != request.user.pk:
         messages.error(
@@ -262,11 +278,14 @@ def update_delivery_status(request, pk):
         messages.error(request, "Invalid status transition.")
         return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
-    updated = DeliveryRequest.objects.filter(
-        pk=delivery.pk,
-        courier=request.user,
-        status=delivery.status,
-    ).update(status=new_status, updated_at=timezone.now())
+    # Conditional UPDATE prevents a stale page from skipping a valid transition.
+    updated = 0
+    with transaction.atomic():
+        updated = DeliveryRequest.objects.filter(
+            pk=delivery.pk,
+            courier=request.user,
+            status=delivery.status,
+        ).update(status=new_status, updated_at=timezone.now())
     if updated:
         delivery.status = new_status
         messages.success(
