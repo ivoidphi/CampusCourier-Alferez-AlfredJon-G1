@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -74,6 +75,27 @@ class CampusRegistrationFormTests(TestCase):
 
         self.assertEqual(user.role, CustomUser.Role.ADMIN)
         self.assertTrue(user.is_verified_student)
+
+    def test_student_id_is_unique_in_the_database(self):
+        CustomUser.objects.create_user(
+            username="student-one",
+            email="student-one@example.edu",
+            password="a-strong-password-123",
+            role=CustomUser.Role.CUSTOMER,
+            student_id="2023-12345",
+            contact_number="09171234567",
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                CustomUser.objects.create_user(
+                    username="student-two",
+                    email="student-two@example.edu",
+                    password="a-strong-password-123",
+                    role=CustomUser.Role.CUSTOMER,
+                    student_id="2023-12345",
+                    contact_number="09171234567",
+                )
 
 
 class RoleDashboardTests(TestCase):
@@ -162,6 +184,23 @@ class RoleDashboardTests(TestCase):
         self.assertEqual(response.context["active_request_count"], 1)
         self.assertEqual(response.context["completed_delivery_count"], 1)
 
+    def test_customer_dashboard_queryset_prefetches_related_users(self):
+        customer = self.create_user(CustomUser.Role.CUSTOMER)
+        DeliveryRequest.objects.create(
+            customer=customer,
+            item_description="Campus coffee",
+            pickup_location="Canteen",
+            dropoff_location="Library",
+            delivery_fee=Decimal("25.00"),
+        )
+        self.client.force_login(customer)
+
+        response = self.client.get(reverse("customer_dashboard"))
+        queryset = response.context["deliveries"]
+
+        self.assertIn("customer", queryset.query.select_related)
+        self.assertIn("courier", queryset.query.select_related)
+
     def test_home_redirects_to_login_for_anonymous_visitors(self):
         response = self.client.get(reverse("home"))
 
@@ -249,6 +288,7 @@ class RoleDashboardTests(TestCase):
             reverse("deliveries:delivery_detail", args=[1]),
             reverse("deliveries:edit_delivery", args=[1]),
             reverse("deliveries:delete_delivery", args=[1]),
+            reverse("deliveries:delete_delivery_confirm", args=[1]),
             reverse("deliveries:cancel_delivery", args=[1]),
             reverse("deliveries:accept_delivery", args=[1]),
             reverse("deliveries:update_delivery_status", args=[1]),
