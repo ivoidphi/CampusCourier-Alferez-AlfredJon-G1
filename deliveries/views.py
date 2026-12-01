@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -32,6 +33,8 @@ def create_delivery(request):
         if form.is_valid():
             delivery = form.save(commit=False)
             delivery.customer = request.user
+            delivery.courier = None
+            delivery.status = DeliveryRequest.Status.PENDING
             delivery.save()
             messages.success(request, "Delivery request posted successfully!")
             return redirect("deliveries:delivery_detail", pk=delivery.pk)
@@ -89,7 +92,10 @@ def delivery_detail(request, pk):
 
 @login_required
 def edit_delivery(request, pk):
-    delivery = get_object_or_404(DeliveryRequest, pk=pk, customer=request.user)
+    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+    if delivery.customer_id != request.user.pk:
+        messages.error(request, "You can only edit your own delivery requests.")
+        raise Http404("Delivery request not found.")
     if delivery.status != DeliveryRequest.Status.PENDING:
         messages.error(
             request,
@@ -120,7 +126,10 @@ def edit_delivery(request, pk):
 
 @login_required
 def delete_delivery(request, pk):
-    delivery = get_object_or_404(DeliveryRequest, pk=pk, customer=request.user)
+    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+    if delivery.customer_id != request.user.pk:
+        messages.error(request, "You can only delete your own delivery requests.")
+        raise Http404("Delivery request not found.")
     if delivery.status != DeliveryRequest.Status.PENDING:
         messages.error(
             request,
@@ -141,11 +150,11 @@ def delete_delivery(request, pk):
 @login_required
 @require_POST
 def cancel_delivery(request, pk):
-    delivery = get_object_or_404(
-        DeliveryRequest,
-        pk=pk,
-        customer=request.user,
-    )
+    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+    if delivery.customer_id != request.user.pk:
+        messages.error(request, "You can only cancel your own delivery requests.")
+        raise Http404("Delivery request not found.")
+
     cancellable_statuses = (
         DeliveryRequest.Status.PENDING,
         DeliveryRequest.Status.ACCEPTED,
@@ -200,11 +209,12 @@ def available_deliveries(request):
 @login_required
 @require_POST
 def accept_delivery(request, pk):
+    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+
     if request.user.role != CustomUser.Role.COURIER:
         messages.error(request, "Only Student Couriers can accept deliveries.")
-        return redirect("deliveries:delivery_detail", pk=pk)
+        return redirect("deliveries:delivery_detail", pk=delivery.pk)
 
-    delivery = get_object_or_404(DeliveryRequest, pk=pk)
     if delivery.customer_id == request.user.pk:
         messages.error(request, "You cannot accept your own delivery request.")
         return redirect("deliveries:delivery_detail", pk=pk)
@@ -229,11 +239,19 @@ def accept_delivery(request, pk):
 @login_required
 @require_POST
 def update_delivery_status(request, pk):
+    delivery = get_object_or_404(DeliveryRequest, pk=pk)
+
     if request.user.role != CustomUser.Role.COURIER:
         messages.error(request, "Only Student Couriers can update delivery status.")
         return redirect("deliveries:my_deliveries")
 
-    delivery = get_object_or_404(DeliveryRequest, pk=pk, courier=request.user)
+    if delivery.courier_id != request.user.pk:
+        messages.error(
+            request,
+            "Only the assigned courier can update this delivery.",
+        )
+        raise Http404("Delivery request not found.")
+
     new_status = request.POST.get("status")
     valid_transitions = {
         DeliveryRequest.Status.ACCEPTED: DeliveryRequest.Status.IN_TRANSIT,
