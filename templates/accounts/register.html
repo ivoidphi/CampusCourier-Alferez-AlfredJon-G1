@@ -3,9 +3,9 @@
 {% block title %}Create Account — CampusCourier{% endblock %}
 
 {% block content %}
-<div class="auth-box card" style="max-width: 500px;">
+<div class="auth-box auth-box-register card">
     <h2>Create a student account</h2>
-    <p class="subtitle" style="margin-bottom: 1.25rem;">Register as a customer or campus courier.</p>
+    <p class="subtitle form-intro">Register as a customer or campus courier.</p>
     <form method="post">
         {% csrf_token %}
         {% for field in form %}
@@ -18,8 +18,8 @@
         {% endfor %}
         <button type="submit" class="btn btn-block">Register</button>
     </form>
-    <p class="subtitle" style="margin-top: 1rem; text-align: center;">
-        Already registered? <a href="{% url 'login' %}" style="color: var(--accent);">Log in</a>
+    <p class="subtitle form-footer">
+        Already registered? <a href="{% url 'login' %}">Log in</a>
     </p>
 </div>
 {% endblock %}

@@ -10,7 +10,17 @@
 <div class="form-page delivery-detail">
     <div class="page-header">
         <h1>Delivery Request #{{ delivery.id }}</h1>
-        <span class="badge badge-status">{{ delivery.get_status_display }}</span>
+        {% if delivery.status == "PENDING" %}
+            <span class="badge badge-pending">{{ delivery.get_status_display }}</span>
+        {% elif delivery.status == "ACCEPTED" %}
+            <span class="badge badge-accepted">{{ delivery.get_status_display }}</span>
+        {% elif delivery.status == "IN_TRANSIT" %}
+            <span class="badge badge-in-transit">{{ delivery.get_status_display }}</span>
+        {% elif delivery.status == "DELIVERED" %}
+            <span class="badge badge-delivered">{{ delivery.get_status_display }}</span>
+        {% elif delivery.status == "CANCELLED" %}
+            <span class="badge badge-cancelled">{{ delivery.get_status_display }}</span>
+        {% endif %}
     </div>
     <section class="card">
         <dl class="detail-list">

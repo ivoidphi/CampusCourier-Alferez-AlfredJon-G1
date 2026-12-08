@@ -5,11 +5,11 @@
 {% block content %}
 <div class="auth-box card">
     <h2>Welcome back</h2>
-    <p class="subtitle" style="margin-bottom: 1.25rem;">Sign in to your CampusCourier student account.</p>
+    <p class="subtitle form-intro">Sign in to your CampusCourier student account.</p>
     {% if form.errors %}
-        <div class="alert alert-error" role="alert">Invalid username or password.</div>
+        <div class="alert alert-error" id="login-error" role="alert">Invalid username or password.</div>
     {% endif %}
-    <form method="post">
+    <form method="post" {% if form.errors %}class="form-invalid" aria-describedby="login-error"{% endif %}>
         {% csrf_token %}
         {% for field in form %}
             <div class="form-group">
@@ -20,8 +20,8 @@
         {% endfor %}
         <button type="submit" class="btn btn-block">Log in</button>
     </form>
-    <p class="subtitle" style="margin-top: 1rem; text-align: center;">
-        No account yet? <a href="{% url 'register' %}" style="color: var(--accent);">Create one</a>
+    <p class="subtitle form-footer">
+        No account yet? <a href="{% url 'register' %}">Create one</a>
     </p>
 </div>
 {% endblock %}

@@ -3,19 +3,19 @@
 {% block title %}My Profile — CampusCourier{% endblock %}
 
 {% block content %}
-<div class="auth-box card" style="max-width: 560px;">
+<div class="auth-box auth-box-wide card">
     <div class="profile-header">
         {% if user.profile_photo %}
             <img src="{{ user.profile_photo.url }}" alt="Profile photo" class="avatar">
         {% else %}
-            <div class="avatar" style="display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--muted);">
+            <div class="avatar avatar-initial" aria-label="Profile initial">
                 {{ user.username|slice:":1"|upper }}
             </div>
         {% endif %}
         <div>
-            <h2 style="margin-bottom: 0.15rem;">{{ user.display_name }}</h2>
+            <h2>{{ user.display_name }}</h2>
             <p class="subtitle">ID: {{ user.student_id }} &middot; {{ user.get_role_display }}</p>
-            <div style="margin-top: 0.35rem;">
+            <div class="profile-status">
                 {% if user.is_verified_student %}
                     <span class="badge badge-verified">Verified Student</span>
                 {% else %}
@@ -29,7 +29,15 @@
         {% for field in form %}
             <div class="form-group">
                 <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}
+                {% if field.name == "profile_photo" %}
+                    <div class="file-control">
+                        {{ field }}
+                        <label class="file-button" for="{{ field.id_for_label }}">Choose photo</label>
+                        <span class="file-name" data-file-name>No file selected</span>
+                    </div>
+                {% else %}
+                    {{ field }}
+                {% endif %}
                 {{ field.errors }}
             </div>
         {% endfor %}
