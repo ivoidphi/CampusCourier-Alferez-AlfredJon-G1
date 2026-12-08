@@ -12,15 +12,15 @@
 </div>
 
 <div class="grid-3">
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Total Students</div>
         <div class="stat-value">{{ total_students }}</div>
     </div>
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Verified Accounts</div>
         <div class="stat-value">{{ verified_count }}</div>
     </div>
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Pending Queue</div>
         <div class="stat-value">{{ pending_students|length }}</div>
     </div>
@@ -33,24 +33,24 @@
         <table>
             <thead>
                 <tr>
-                    <th>Student</th>
-                    <th>Student ID</th>
-                    <th>Role</th>
-                    <th>Department / Building</th>
-                    <th>Action</th>
+                    <th scope="col">Student</th>
+                    <th scope="col">Student ID</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Department / Building</th>
+                    <th scope="col">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for student in pending_students %}
                     <tr>
-                        <td>
+                        <td data-label="Student">
                             <strong>{{ student.display_name }}</strong><br>
                             <span class="subtitle">{{ student.email }}</span>
                         </td>
-                        <td>{{ student.student_id }}</td>
-                        <td>{{ student.get_role_display }}</td>
-                        <td>{{ student.campus_building_or_dept|default:"—" }}</td>
-                        <td>
+                        <td data-label="Student ID">{{ student.student_id }}</td>
+                        <td data-label="Role">{{ student.get_role_display }}</td>
+                        <td data-label="Department / Building">{{ student.campus_building_or_dept|default:"—" }}</td>
+                        <td data-label="Action">
                             <form method="post" action="{% url 'verify_student' student.id %}">
                                 {% csrf_token %}
                                 <button type="submit" class="btn btn-sm">Verify</button>
@@ -63,7 +63,11 @@
         </table>
     </div>
     {% else %}
-        <div class="empty-state">All registered students are verified.</div>
+        <div class="empty-state">
+            <h3>All registered students are verified</h3>
+            <p>There are no student accounts waiting for verification.</p>
+            <a href="{% url 'admin:index' %}" class="btn">Open Django Admin</a>
+        </div>
     {% endif %}
 </section>
 {% endblock %}

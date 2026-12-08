@@ -15,12 +15,16 @@
     }
   }
 
+  applyTheme(root.dataset.themePreference || "system");
+
   if (themeToggle) {
     themeToggle.addEventListener("click", () => {
       const currentPreference = root.dataset.themePreference || "system";
       const nextPreference = currentPreference === "system"
-        ? (root.dataset.theme === "dark" ? "light" : "dark")
-        : currentPreference === "dark" ? "light" : "system";
+        ? (systemTheme.matches ? "light" : "dark")
+        : currentPreference === "light"
+          ? (systemTheme.matches ? "dark" : "system")
+          : (systemTheme.matches ? "system" : "light");
       applyTheme(nextPreference);
     });
   }
@@ -99,6 +103,17 @@
   });
 
   document.querySelectorAll("form").forEach((form) => {
+    if (form.classList.contains("form-invalid")) {
+      form.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach((field) => {
+        field.setAttribute("aria-invalid", "true");
+        const descriptions = [
+          field.getAttribute("aria-describedby"),
+          form.getAttribute("aria-describedby"),
+        ];
+        field.setAttribute("aria-describedby", descriptions.filter(Boolean).join(" "));
+      });
+    }
+
     form.querySelectorAll(".form-group").forEach((group) => {
       const errors = group.querySelector(".errorlist");
       const field = group.querySelector("input, select, textarea");
@@ -107,7 +122,16 @@
           errors.id = `${field.id || field.name}-errors`;
         }
         field.setAttribute("aria-invalid", "true");
-        field.setAttribute("aria-describedby", errors.id);
+        const helpText = group.querySelector(".helptext");
+        const descriptions = [field.getAttribute("aria-describedby")];
+        if (helpText) {
+          if (!helpText.id) {
+            helpText.id = `${field.id || field.name}-help`;
+          }
+          descriptions.push(helpText.id);
+        }
+        descriptions.push(errors.id);
+        field.setAttribute("aria-describedby", descriptions.filter(Boolean).join(" "));
       }
     });
 

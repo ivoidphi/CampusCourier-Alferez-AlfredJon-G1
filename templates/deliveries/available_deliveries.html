@@ -16,25 +16,25 @@
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Item</th>
-                    <th>Pickup</th>
-                    <th>Drop-off</th>
-                    <th>Fee</th>
-                    <th>Customer</th>
-                    <th>Action</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">Item</th>
+                    <th scope="col">Pickup</th>
+                    <th scope="col">Drop-off</th>
+                    <th scope="col" class="fee-header">Fee</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for item in deliveries %}
                     <tr>
-                        <td>#{{ item.id }}</td>
-                        <td>{{ item.item_description }}</td>
-                        <td>{{ item.pickup_location }}</td>
-                        <td>{{ item.dropoff_location }}</td>
-                        <td>&#8369;{{ item.delivery_fee }}</td>
-                        <td>{{ item.customer.display_name }}</td>
-                        <td>
+                        <td data-label="ID">#{{ item.id }}</td>
+                        <td data-label="Item">{{ item.item_description }}</td>
+                        <td data-label="Pickup">{{ item.pickup_location }}</td>
+                        <td data-label="Drop-off">{{ item.dropoff_location }}</td>
+                        <td data-label="Fee" class="fee-cell">&#8369;{{ item.delivery_fee }}</td>
+                        <td data-label="Customer">{{ item.customer.display_name }}</td>
+                        <td data-label="Action">
                             <div class="action-group">
                                 <a href="{% url 'deliveries:delivery_detail' item.pk %}" class="btn btn-sm btn-outline">Details</a>
                                 <form method="post" action="{% url 'deliveries:accept_delivery' item.pk %}">
@@ -51,6 +51,10 @@
         </table>
     </div>
 {% else %}
-    <div class="card empty-state">No pending delivery requests available right now.</div>
+    <div class="card empty-state">
+        <h2>No open campus requests</h2>
+        <p>New requests from other campus users will appear here.</p>
+        <a href="{% url 'deliveries:my_deliveries' %}" class="btn">View my deliveries</a>
+    </div>
 {% endif %}
 {% endblock %}

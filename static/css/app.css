@@ -7,6 +7,7 @@
   --text: #0f172a;
   --text-muted: #475569;
   --brand: #0f9488;
+  --brand-tint: #e0f2f1;
   --brand-hover: #18a99c;
   --brand-contrast: #04201d;
   --success: #166534;
@@ -33,6 +34,7 @@
   --text: #e6edf7;
   --text-muted: #94a3b8;
   --brand: #2dd4bf;
+  --brand-tint: #173b39;
   --brand-hover: #42d8c7;
   --brand-contrast: #04201d;
   --success: #a7d7b6;
@@ -50,10 +52,6 @@
   box-sizing: border-box;
 }
 
-html {
-  min-width: 320px;
-}
-
 body {
   background: var(--bg);
   color: var(--text);
@@ -68,7 +66,7 @@ body {
 a {
   color: var(--text);
   text-decoration-color: var(--brand);
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
 }
 
 a:hover {
@@ -150,6 +148,10 @@ textarea {
 .nav-links > a:hover,
 .nav-links > a[aria-current="page"] {
   color: var(--text);
+}
+
+.nav-links > a.btn {
+  color: var(--brand-contrast);
 }
 
 .nav-links > a[aria-current="page"] {
@@ -376,7 +378,9 @@ label {
   resize: vertical;
 }
 
-.form-group [aria-invalid="true"] {
+.form-group input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"])[aria-invalid="true"],
+.form-group select[aria-invalid="true"],
+.form-group textarea[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -630,7 +634,7 @@ button:disabled {
   flex: 0 0 auto;
   font-size: 12px;
   font-weight: 600;
-  min-height: 32px;
+  min-height: 44px;
   padding: 4px 8px;
 }
 
@@ -699,10 +703,10 @@ tbody tr:hover {
 
 .avatar {
   align-items: center;
-  background: var(--brand);
+  background: var(--brand-tint);
   border: 1px solid var(--brand);
   border-radius: 50%;
-  color: var(--brand-contrast);
+  color: var(--focus-ring);
   display: flex;
   flex: 0 0 64px;
   font-size: 24px;
@@ -765,6 +769,8 @@ tbody tr:hover {
   .nav-toggle {
     display: inline-flex;
     margin-left: auto;
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .nav-panel {
