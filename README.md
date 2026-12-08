@@ -2,6 +2,17 @@
 
 CampusCourier is a peer-to-peer campus delivery web application built with Django and PostgreSQL (with a local SQLite fallback for development). It enables verified students to request item pickups and deliveries across campus buildings while fellow student couriers accept and fulfill those requests.
 
+## Deployment
+
+- **Live Deployment Link:** `https://campuscourier-afnt.onrender.com`
+- **GitHub Repository:** `https://github.com/ivoidphi/CampusCourier-Alferez-AlfredJon-G1`
+
+### Deployment Steps Followed
+1. **Hosted Database:** Configured a hosted PostgreSQL database on Supabase (with SSL enabled) and verified all migrations are applied.
+2. **Production Environment Variables:** Set `SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS=campuscourier-afnt.onrender.com`, `CSRF_TRUSTED_ORIGINS=https://campuscourier-afnt.onrender.com`, and Supabase database credentials on Render.
+3. **Static Files & WSGI Server:** Configured WhiteNoise middleware and `STATIC_ROOT` so `python manage.py collectstatic --noinput` serves CSS, JS, and assets over HTTPS, running the app with `gunicorn` instead of `runserver`.
+4. **Post-Deploy Verification:** Opened `https://campuscourier-afnt.onrender.com` in an incognito window to test role logins, core delivery flows, sample data, and custom error pages.
+
 ## Core Features
 
 ### Role-Based Access & Dashboards
@@ -34,7 +45,7 @@ CampusCourier is a peer-to-peer campus delivery web application built with Djang
 
 1. **Clone the repository and navigate to the project folder:**
    ```powershell
-   git clone https://github.com/ivoidphi/CampusCourier-Alferez-AlfredJon-G1.git
+   git clone [https://github.com/ivoidphi/CampusCourier-Alferez-AlfredJon-G1.git](https://github.com/ivoidphi/CampusCourier-Alferez-AlfredJon-G1.git)
    cd CampusCourier-Alferez-AlfredJon-G1
    ```
 
