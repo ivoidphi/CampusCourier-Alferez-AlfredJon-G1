@@ -20,27 +20,39 @@
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Item</th>
-                    <th>Pickup</th>
-                    <th>Drop-off</th>
-                    <th>Fee</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th>Actions</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">Item</th>
+                    <th scope="col">Pickup</th>
+                    <th scope="col">Drop-off</th>
+                    <th scope="col" class="fee-header">Fee</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Created</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for item in deliveries %}
                     <tr>
-                        <td>#{{ item.id }}</td>
-                        <td>{{ item.item_description }}</td>
-                        <td>{{ item.pickup_location }}</td>
-                        <td>{{ item.dropoff_location }}</td>
-                        <td>&#8369;{{ item.delivery_fee }}</td>
-                        <td><span class="badge badge-status">{{ item.get_status_display }}</span></td>
-                        <td>{{ item.created_at|date:"M d, Y h:i A" }}</td>
-                        <td>
+                        <td data-label="ID">#{{ item.id }}</td>
+                        <td data-label="Item">{{ item.item_description }}</td>
+                        <td data-label="Pickup">{{ item.pickup_location }}</td>
+                        <td data-label="Drop-off">{{ item.dropoff_location }}</td>
+                        <td data-label="Fee" class="fee-cell">&#8369;{{ item.delivery_fee }}</td>
+                        <td data-label="Status">
+                            {% if item.status == "PENDING" %}
+                                <span class="badge badge-pending">{{ item.get_status_display }}</span>
+                            {% elif item.status == "ACCEPTED" %}
+                                <span class="badge badge-accepted">{{ item.get_status_display }}</span>
+                            {% elif item.status == "IN_TRANSIT" %}
+                                <span class="badge badge-in-transit">{{ item.get_status_display }}</span>
+                            {% elif item.status == "DELIVERED" %}
+                                <span class="badge badge-delivered">{{ item.get_status_display }}</span>
+                            {% elif item.status == "CANCELLED" %}
+                                <span class="badge badge-cancelled">{{ item.get_status_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Created">{{ item.created_at|date:"M d, Y h:i A" }}</td>
+                        <td data-label="Actions">
                             <div class="action-group">
                                 <a href="{% url 'deliveries:delivery_detail' item.pk %}" class="btn btn-sm btn-outline">View</a>
                                 {% if user == item.customer and item.status == "PENDING" %}
@@ -56,9 +68,20 @@
     </div>
 {% else %}
     <div class="card empty-state">
-        <p>No delivery requests found yet.</p>
+        <h2>No delivery requests found yet</h2>
+        {% if user.role == "CUSTOMER" %}
+            <p>Your requests will appear here after you post one.</p>
+        {% elif user.role == "COURIER" %}
+            <p>Requests you accept will appear here. Browse open jobs to get started.</p>
+        {% else %}
+            <p>There are no delivery requests to review right now.</p>
+        {% endif %}
         {% if user.role == "CUSTOMER" %}
             <a href="{% url 'deliveries:create_delivery' %}" class="btn">Create a request</a>
+        {% elif user.role == "COURIER" %}
+            <a href="{% url 'deliveries:available_deliveries' %}" class="btn">Browse open jobs</a>
+        {% else %}
+            <a href="{% url 'dashboard_redirect' %}" class="btn">Back to dashboard</a>
         {% endif %}
     </div>
 {% endif %}

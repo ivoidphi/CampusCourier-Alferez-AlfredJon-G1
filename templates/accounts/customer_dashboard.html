@@ -22,22 +22,22 @@
 </div>
 
 <div class="grid-3">
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Active Requests</div>
         <div class="stat-value">{{ active_request_count }}</div>
     </div>
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Completed Deliveries</div>
         <div class="stat-value">{{ completed_delivery_count }}</div>
     </div>
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Account Role</div>
-        <div class="stat-value" style="font-size: 1.05rem;">{{ user.get_role_display }}</div>
+        <div class="stat-value is-text">{{ user.get_role_display }}</div>
     </div>
 </div>
 
 <section class="card">
-    <div class="page-header" style="margin-bottom: 0.5rem;">
+    <div class="section-heading">
         <h2>My Delivery Requests</h2>
         <div class="action-group">
             <a href="{% url 'deliveries:create_delivery' %}" class="btn">New Request</a>
@@ -49,24 +49,36 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Item</th>
-                        <th>Pickup</th>
-                        <th>Drop-off</th>
-                        <th>Fee</th>
-                        <th>Status</th>
-                        <th>Action</th>
+                        <th scope="col">Item</th>
+                        <th scope="col">Pickup</th>
+                        <th scope="col">Drop-off</th>
+                        <th scope="col" class="fee-header">Fee</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for delivery in deliveries %}
                         <tr>
-                            <td>{{ delivery.item_description }}</td>
-                            <td>{{ delivery.pickup_location }}</td>
-                            <td>{{ delivery.dropoff_location }}</td>
-                            <td>&#8369;{{ delivery.delivery_fee }}</td>
-                            <td><span class="badge badge-status">{{ delivery.get_status_display }}</span></td>
-                            <td>
-                                <a href="{% url 'deliveries:delivery_detail' delivery.pk %}" class="btn btn-sm btn-outline">View</a>
+                            <td data-label="Item">{{ delivery.item_description }}</td>
+                            <td data-label="Pickup">{{ delivery.pickup_location }}</td>
+                            <td data-label="Drop-off">{{ delivery.dropoff_location }}</td>
+                            <td data-label="Fee" class="fee-cell">&#8369;{{ delivery.delivery_fee }}</td>
+                            <td data-label="Status">
+                                {% if delivery.status == "PENDING" %}
+                                    <span class="badge badge-pending">{{ delivery.get_status_display }}</span>
+                                {% elif delivery.status == "ACCEPTED" %}
+                                    <span class="badge badge-accepted">{{ delivery.get_status_display }}</span>
+                                {% elif delivery.status == "IN_TRANSIT" %}
+                                    <span class="badge badge-in-transit">{{ delivery.get_status_display }}</span>
+                                {% elif delivery.status == "DELIVERED" %}
+                                    <span class="badge badge-delivered">{{ delivery.get_status_display }}</span>
+                                {% elif delivery.status == "CANCELLED" %}
+                                    <span class="badge badge-cancelled">{{ delivery.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Action">
+                                <a href="{% url 'deliveries:delivery_detail' delivery.pk %}" class="btn btn-sm btn-ghost">View</a>
                             </td>
                         </tr>
                     {% endfor %}
@@ -74,7 +86,11 @@
             </table>
         </div>
     {% else %}
-        <div class="empty-state">No delivery requests yet. Create one to get started.</div>
+        <div class="empty-state">
+            <h3>No delivery requests yet</h3>
+            <p>Create a request when you need an item brought across campus.</p>
+            <a href="{% url 'deliveries:create_delivery' %}" class="btn">Create a request</a>
+        </div>
     {% endif %}
 </section>
 {% endblock %}

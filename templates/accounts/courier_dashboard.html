@@ -18,22 +18,22 @@
 </div>
 
 <div class="grid-3">
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Accepted</div>
-        <div class="stat-value">{{ accepted_count }}</div>
+        <div class="stat-value{% if accepted_count == 0 %} is-zero{% endif %}">{{ accepted_count }}</div>
     </div>
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">In Transit</div>
-        <div class="stat-value">{{ in_transit_count }}</div>
+        <div class="stat-value{% if in_transit_count == 0 %} is-zero{% endif %}">{{ in_transit_count }}</div>
     </div>
-    <div class="card">
+    <div class="card stat-card">
         <div class="stat-label">Delivered</div>
-        <div class="stat-value">{{ delivered_count }}</div>
+        <div class="stat-value{% if delivered_count == 0 %} is-zero{% endif %}">{{ delivered_count }}</div>
     </div>
 </div>
 
 <section class="card">
-    <div class="page-header" style="margin-bottom: 0.5rem;">
+    <div class="section-heading">
         <h2>Open Campus Tasks</h2>
         <a href="{% url 'deliveries:available_deliveries' %}" class="btn">Browse Open Jobs</a>
     </div>
